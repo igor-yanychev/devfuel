@@ -1,0 +1,40 @@
+name: kubernetes
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build images
+        run: |
+          docker build -t devfuel-backend:local backend
+          docker build -t devfuel-frontend:local frontend
+
+      - name: Create a cluster and load the images
+        run: |
+          kind create cluster --wait 120s
+          kind load docker-image devfuel-backend:local devfuel-frontend:local
+
+      - name: Deploy
+        run: |
+          kubectl apply -f k8s/
+          kubectl rollout status deployment/backend --timeout=120s
+          kubectl rollout status deployment/frontend --timeout=120s
+
+      - name: Smoke test
+        run: bash k8s/smoke-test.sh
+
+      - name: Show details on failure
+        if: failure()
+        run: |
+          kubectl get pods,pvc -o wide
+          kubectl describe pods
+          kubectl logs -l app=backend --tail=50 || true
+          kubectl logs -l app=frontend --tail=50 || true
