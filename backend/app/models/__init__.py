@@ -1,6 +1,6 @@
 from .coffee import CoffeeLog, CoffeeLogCreate, CoffeeLogPublic, CoffeeLogUpdate
 from .commit import GitHubCommit, GitHubCommitPublic
-from .gym import GymSession, GymSessionCreate, GymSessionPublic, GymSessionUpdate
+from .gym import GymSession, GymSessionCreate, GymSessionPublic, GymSessionUpdate, Intensity
 
 __all__ = [
     "CoffeeLog",
@@ -13,4 +13,5 @@ __all__ = [
     "GymSessionCreate",
     "GymSessionPublic",
     "GymSessionUpdate",
+    "Intensity",
 ]
