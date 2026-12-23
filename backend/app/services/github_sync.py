@@ -4,9 +4,15 @@ from datetime import datetime
 from typing import Optional
 
 from github import Auth, Github
-from github.GithubException import BadCredentialsException, RateLimitExceededException
+from github.GithubException import (
+    BadCredentialsException,
+    GithubException,
+    RateLimitExceededException,
+    UnknownObjectException,
+)
 from sqlmodel import Session, select
 
+from ..datetime_utils import to_naive_utc
 from ..models.commit import GitHubCommit
 
 
@@ -49,6 +55,12 @@ def sync_commits(
             status_code=503,
         )
 
+    if not username:
+        raise GitHubSyncError(
+            "GITHUB_USERNAME is not configured. Set it in your .env file.",
+            status_code=503,
+        )
+
     auth = Auth.Token(token)
     g = Github(auth=auth)
     synced_count = 0
@@ -66,36 +78,55 @@ def sync_commits(
 
             commits = gh_repo.get_commits(**kwargs)
 
-            for commit in commits:
-                # Check if commit already exists (deduplication by SHA)
-                existing = session.exec(
-                    select(GitHubCommit).where(GitHubCommit.sha == commit.sha)
-                ).first()
-                if existing:
-                    continue
+            try:
+                for commit in commits:
+                    # Check if commit already exists (deduplication by SHA)
+                    existing = session.exec(
+                        select(GitHubCommit).where(GitHubCommit.sha == commit.sha)
+                    ).first()
+                    if existing:
+                        continue
 
-                db_commit = GitHubCommit(
-                    sha=commit.sha,
-                    message=commit.commit.message.split("\n")[0],
-                    repo_name=gh_repo.full_name,
-                    committed_at=commit.commit.author.date,
-                    url=commit.html_url,
-                )
-                session.add(db_commit)
-                synced_count += 1
+                    db_commit = GitHubCommit(
+                        sha=commit.sha,
+                        message=commit.commit.message.split("\n")[0],
+                        repo_name=gh_repo.full_name,
+                        committed_at=to_naive_utc(commit.commit.author.date),
+                        url=commit.html_url,
+                    )
+                    session.add(db_commit)
+                    synced_count += 1
+            except GithubException as exc:
+                if exc.status == 409:
+                    # Empty repository – skip
+                    continue
+                raise
 
         session.commit()
 
+    except UnknownObjectException:
+        raise GitHubSyncError(
+            "GitHub resource not found. Check the repository name and username.",
+            status_code=404,
+        )
     except BadCredentialsException:
         raise GitHubSyncError(
             "Invalid GitHub token. Check your GITHUB_TOKEN.",
             status_code=401,
         )
     except RateLimitExceededException:
-        reset_time = g.get_rate_limit().core.reset
+        reset_time = g.get_rate_limit().resources.core.reset
         raise GitHubSyncError(
             f"GitHub API rate limit exceeded. Resets at {reset_time.isoformat()}.",
             status_code=429,
+        )
+    except GithubException as exc:
+        msg = str(exc)
+        if exc.data and isinstance(exc.data, dict):
+            msg = exc.data.get("message", msg)
+        raise GitHubSyncError(
+            f"GitHub API error: {msg}",
+            status_code=502,
         )
     finally:
         g.close()

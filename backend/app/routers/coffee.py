@@ -31,7 +31,12 @@ def list_coffees(
     session: Session = Depends(get_session),
 ) -> list[CoffeeLog]:
     """List coffee log entries with pagination."""
-    statement = select(CoffeeLog).offset(offset).limit(limit)
+    statement = (
+        select(CoffeeLog)
+        .order_by(CoffeeLog.logged_at.desc())
+        .offset(offset)
+        .limit(limit)
+    )
     return session.exec(statement).all()
 
 
@@ -55,6 +60,9 @@ def update_coffee(
     if not coffee:
         raise HTTPException(status_code=404, detail="Coffee log not found")
     update_data = coffee_update.model_dump(exclude_unset=True)
+    for field in ("drink_type", "size_ml", "logged_at"):
+        if field in update_data and update_data[field] is None:
+            raise HTTPException(status_code=422, detail=f"{field} cannot be null")
     coffee.sqlmodel_update(update_data)
     session.add(coffee)
     session.commit()
@@ -63,9 +71,7 @@ def update_coffee(
 
 
 @router.delete("/{coffee_id}")
-def delete_coffee(
-    coffee_id: int, session: Session = Depends(get_session)
-) -> dict:
+def delete_coffee(coffee_id: int, session: Session = Depends(get_session)) -> dict:
     """Delete a coffee log entry."""
     coffee = session.get(CoffeeLog, coffee_id)
     if not coffee:

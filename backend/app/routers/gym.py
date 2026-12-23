@@ -31,7 +31,12 @@ def list_gym_sessions(
     session: Session = Depends(get_session),
 ) -> list[GymSession]:
     """List gym session entries with pagination."""
-    statement = select(GymSession).offset(offset).limit(limit)
+    statement = (
+        select(GymSession)
+        .order_by(GymSession.logged_at.desc())
+        .offset(offset)
+        .limit(limit)
+    )
     return session.exec(statement).all()
 
 
@@ -55,6 +60,9 @@ def update_gym_session(
     if not gym_session:
         raise HTTPException(status_code=404, detail="Gym session not found")
     update_data = gym_update.model_dump(exclude_unset=True)
+    for field in ("activity_type", "duration_minutes", "logged_at"):
+        if field in update_data and update_data[field] is None:
+            raise HTTPException(status_code=422, detail=f"{field} cannot be null")
     gym_session.sqlmodel_update(update_data)
     session.add(gym_session)
     session.commit()
@@ -63,9 +71,7 @@ def update_gym_session(
 
 
 @router.delete("/{gym_id}")
-def delete_gym_session(
-    gym_id: int, session: Session = Depends(get_session)
-) -> dict:
+def delete_gym_session(gym_id: int, session: Session = Depends(get_session)) -> dict:
     """Delete a gym session entry."""
     gym_session = session.get(GymSession, gym_id)
     if not gym_session:
