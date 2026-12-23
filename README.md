@@ -1,6 +1,7 @@
 # DevFuel
 
 [![tests](https://github.com/igor-yanychev/devfuel/actions/workflows/tests.yml/badge.svg)](https://github.com/igor-yanychev/devfuel/actions/workflows/tests.yml)
+[![kubernetes](https://github.com/igor-yanychev/devfuel/actions/workflows/kubernetes.yml/badge.svg)](https://github.com/igor-yanychev/devfuel/actions/workflows/kubernetes.yml)
 
 Do coffee and gym help me write more code? DevFuel is a small local app that
 logs coffee and gym sessions, syncs my GitHub commits, and shows how they
@@ -17,6 +18,7 @@ relate.
 - Dashboard for the last 7, 30 or 90 days with totals and a daily chart
 - Correlation of coffee and gym time with commits
 - REST API with interactive docs at `/docs`
+- Runs locally or on Kubernetes
 
 ## Tech stack
 
@@ -25,6 +27,7 @@ relate.
 | Backend | Python, FastAPI, SQLModel, SQLite, PyGithub |
 | Frontend | Streamlit, Plotly |
 | Quality | pytest, Ruff, GitHub Actions |
+| Deployment | Docker, Kubernetes |
 
 ## How it works
 
@@ -81,6 +84,34 @@ python -m venv .venv
 
 Open http://127.0.0.1:8501. The app has no login, so keep it on your own
 computer.
+
+## Run on Kubernetes
+
+You need Docker, `kubectl` and [kind](https://kind.sigs.k8s.io/), which runs a
+small Kubernetes cluster on your computer.
+
+```bash
+docker build -t devfuel-backend:local backend
+docker build -t devfuel-frontend:local frontend
+
+kind create cluster
+kind load docker-image devfuel-backend:local devfuel-frontend:local
+
+kubectl create secret generic devfuel-github --from-env-file=backend/.env
+kubectl apply -f k8s/
+kubectl port-forward service/frontend 8501:8501
+```
+
+Open http://127.0.0.1:8501. Without the secret the app still works, but the
+GitHub sync does not.
+
+- The database is on a persistent volume, so data survives a pod restart.
+- The backend runs as one pod, because SQLite allows only one writer.
+- Both apps have health checks and memory limits, and do not run as root.
+- Set your timezone in `k8s/config.yaml`.
+
+On every push, GitHub Actions deploys the app to a new cluster, adds a coffee,
+deletes the backend pod and checks that the coffee is still there.
 
 ## Tests
 
