@@ -1,6 +1,6 @@
 """DevFuel — Streamlit frontend."""
 
-from datetime import datetime, timezone
+from datetime import datetime
 
 import plotly.graph_objects as go
 import streamlit as st
@@ -30,15 +30,106 @@ def _error_detail(exc: RequestException) -> str:
     if isinstance(exc, HTTPError) and exc.response is not None:
         try:
             body = exc.response.json()
-            if "detail" in body:
-                return str(body["detail"])
+            detail = body.get("detail")
+            if isinstance(detail, list):  # validation errors
+                return "; ".join(e["msg"] for e in detail)
+            if detail:
+                return str(detail)
         except Exception:
             pass
     return str(exc)
 
 
-# ── Dashboard ──────────────────────────────────────────────────────────────
+# ── Coffee ─────────────────────────────────────────────────────────────────
 
+with coffee_tab:
+    st.subheader("Add Coffee")
+    with st.form("coffee_form", clear_on_submit=True):
+        drink_type = st.text_input("Drink type", value="Espresso")
+        size_ml = st.number_input("Size (ml)", min_value=1, value=250, step=50)
+        caffeine_mg = st.number_input("Caffeine (mg)", min_value=0, value=80, step=10)
+        notes = st.text_input("Notes (optional)")
+        submitted = st.form_submit_button("Add ☕")
+        if submitted:
+            try:
+                api.create_coffee(
+                    drink_type=drink_type,
+                    size_ml=size_ml,
+                    caffeine_mg=caffeine_mg if caffeine_mg > 0 else None,
+                    notes=notes or None,
+                    logged_at=_now_local_iso(),
+                )
+                st.toast("Coffee logged!")
+            except RequestException as exc:
+                st.error(f"Failed to add coffee: {_error_detail(exc)}")
+
+    st.subheader("Recent Coffees")
+    try:
+        coffees = api.list_coffees(limit=20)
+    except RequestException as exc:
+        st.error(f"Could not load coffees: {_error_detail(exc)}")
+        coffees = []
+
+    for c in coffees:
+        col_info, col_del = st.columns([5, 1])
+        with col_info:
+            caff = f" — {c['caffeine_mg']} mg" if c.get("caffeine_mg") else ""
+            st.text(f"{_local_time_str(c['logged_at'])}  |  {c['drink_type']}  |  {c['size_ml']} ml{caff}")
+        with col_del:
+            if st.button("🗑️", key=f"del_coffee_{c['id']}"):
+                try:
+                    api.delete_coffee(c["id"])
+                    st.rerun()
+                except RequestException as exc:
+                    st.error(f"Delete failed: {_error_detail(exc)}")
+
+
+# ── Gym ────────────────────────────────────────────────────────────────────
+
+with gym_tab:
+    st.subheader("Add Gym Session")
+    with st.form("gym_form", clear_on_submit=True):
+        activity_type = st.text_input("Activity", value="Weights")
+        duration_minutes = st.number_input("Duration (min)", min_value=1, value=60, step=5)
+        intensity = st.selectbox("Intensity", ["low", "medium", "high", None], index=1)
+        gym_notes = st.text_input("Notes (optional)")
+        gym_submitted = st.form_submit_button("Add 🏋️")
+        if gym_submitted:
+            try:
+                api.create_gym_session(
+                    activity_type=activity_type,
+                    duration_minutes=duration_minutes,
+                    intensity=intensity,
+                    notes=gym_notes or None,
+                    logged_at=_now_local_iso(),
+                )
+                st.toast("Gym session logged!")
+            except RequestException as exc:
+                st.error(f"Failed to add gym session: {_error_detail(exc)}")
+
+    st.subheader("Recent Gym Sessions")
+    try:
+        sessions = api.list_gym_sessions(limit=20)
+    except RequestException as exc:
+        st.error(f"Could not load gym sessions: {_error_detail(exc)}")
+        sessions = []
+
+    for s in sessions:
+        col_info, col_del = st.columns([5, 1])
+        with col_info:
+            intens = f" — {s['intensity']}" if s.get("intensity") else ""
+            st.text(f"{_local_time_str(s['logged_at'])}  |  {s['activity_type']}  |  {s['duration_minutes']} min{intens}")
+        with col_del:
+            if st.button("🗑️", key=f"del_gym_{s['id']}"):
+                try:
+                    api.delete_gym_session(s["id"])
+                    st.rerun()
+                except RequestException as exc:
+                    st.error(f"Delete failed: {_error_detail(exc)}")
+
+
+# ── Dashboard ──────────────────────────────────────────────────────────────
+# Runs last, so a coffee or gym entry added above is already counted.
 with dashboard_tab:
     col_selector, col_sync = st.columns([3, 1])
     with col_selector:
@@ -134,91 +225,3 @@ with dashboard_tab:
             st.caption(f"A {strength} {direction} correlation between daily gym minutes and commits.")
         else:
             st.info("Gym ↔ Commits: not enough data yet.")
-
-
-# ── Coffee ─────────────────────────────────────────────────────────────────
-
-with coffee_tab:
-    st.subheader("Add Coffee")
-    with st.form("coffee_form", clear_on_submit=True):
-        drink_type = st.text_input("Drink type", value="Espresso")
-        size_ml = st.number_input("Size (ml)", min_value=1, value=250, step=50)
-        caffeine_mg = st.number_input("Caffeine (mg)", min_value=0, value=80, step=10)
-        notes = st.text_input("Notes (optional)")
-        submitted = st.form_submit_button("Add ☕")
-        if submitted:
-            try:
-                api.create_coffee(
-                    drink_type=drink_type,
-                    size_ml=size_ml,
-                    caffeine_mg=caffeine_mg if caffeine_mg > 0 else None,
-                    notes=notes or None,
-                    logged_at=_now_local_iso(),
-                )
-                st.toast("Coffee logged!")
-            except RequestException as exc:
-                st.error(f"Failed to add coffee: {_error_detail(exc)}")
-
-    st.subheader("Recent Coffees")
-    try:
-        coffees = api.list_coffees(limit=20)
-    except RequestException as exc:
-        st.error(f"Could not load coffees: {_error_detail(exc)}")
-        coffees = []
-
-    for c in coffees:
-        col_info, col_del = st.columns([5, 1])
-        with col_info:
-            caff = f" — {c['caffeine_mg']} mg" if c.get("caffeine_mg") else ""
-            st.text(f"{_local_time_str(c['logged_at'])}  |  {c['drink_type']}  |  {c['size_ml']} ml{caff}")
-        with col_del:
-            if st.button("🗑️", key=f"del_coffee_{c['id']}"):
-                try:
-                    api.delete_coffee(c["id"])
-                    st.rerun()
-                except RequestException as exc:
-                    st.error(f"Delete failed: {_error_detail(exc)}")
-
-
-# ── Gym ────────────────────────────────────────────────────────────────────
-
-with gym_tab:
-    st.subheader("Add Gym Session")
-    with st.form("gym_form", clear_on_submit=True):
-        activity_type = st.text_input("Activity", value="Weights")
-        duration_minutes = st.number_input("Duration (min)", min_value=1, value=60, step=5)
-        intensity = st.selectbox("Intensity", ["low", "medium", "high", None], index=1)
-        gym_notes = st.text_input("Notes (optional)")
-        gym_submitted = st.form_submit_button("Add 🏋️")
-        if gym_submitted:
-            try:
-                api.create_gym_session(
-                    activity_type=activity_type,
-                    duration_minutes=duration_minutes,
-                    intensity=intensity,
-                    notes=gym_notes or None,
-                    logged_at=_now_local_iso(),
-                )
-                st.toast("Gym session logged!")
-            except RequestException as exc:
-                st.error(f"Failed to add gym session: {_error_detail(exc)}")
-
-    st.subheader("Recent Gym Sessions")
-    try:
-        sessions = api.list_gym_sessions(limit=20)
-    except RequestException as exc:
-        st.error(f"Could not load gym sessions: {_error_detail(exc)}")
-        sessions = []
-
-    for s in sessions:
-        col_info, col_del = st.columns([5, 1])
-        with col_info:
-            intens = f" — {s['intensity']}" if s.get("intensity") else ""
-            st.text(f"{_local_time_str(s['logged_at'])}  |  {s['activity_type']}  |  {s['duration_minutes']} min{intens}")
-        with col_del:
-            if st.button("🗑️", key=f"del_gym_{s['id']}"):
-                try:
-                    api.delete_gym_session(s["id"])
-                    st.rerun()
-                except RequestException as exc:
-                    st.error(f"Delete failed: {_error_detail(exc)}")

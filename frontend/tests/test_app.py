@@ -103,9 +103,9 @@ class TestAppWithData:
     def test_metrics_displayed(self):
         at = _run_app(_mock_api_success())
         metric_labels = [m.label for m in at.metric]
-        assert any("Cups" in l for l in metric_labels)
-        assert any("Caffeine" in l for l in metric_labels)
-        assert any("Commits" in l for l in metric_labels)
+        assert any("Cups" in label for label in metric_labels)
+        assert any("Caffeine" in label for label in metric_labels)
+        assert any("Commits" in label for label in metric_labels)
 
 
 class TestAppNoData:
@@ -146,3 +146,29 @@ class TestAppAPIDown:
         # Should show error messages
         error_texts = [e.value for e in at.error]
         assert len(error_texts) > 0, "Expected error messages when API is down"
+
+
+class TestAddCoffee:
+    """Test that a new entry shows up on the dashboard right away."""
+
+    def test_dashboard_counts_new_coffee(self):
+        day = {"date": "2025-01-15", "cups": 0, "caffeine_mg": 0, "gym_minutes": 0, "commits": 0}
+
+        def add_coffee(**kwargs):
+            day["cups"] += 1
+
+        mocks = {**_mock_api_empty(), "api.get_daily_stats": [day]}
+        patchers = [patch(target, return_value=rv) for target, rv in mocks.items()]
+        patchers.append(patch("api.create_coffee", side_effect=add_coffee))
+        for p in patchers:
+            p.start()
+        try:
+            at = AppTest.from_file(APP_PATH, default_timeout=30).run()
+            next(b for b in at.button if b.label == "Add ☕").click().run()
+        finally:
+            for p in patchers:
+                p.stop()
+
+        cups = next(m for m in at.metric if "Cups" in m.label)
+        assert cups.value == "1"
+        assert at.toast[0].value == "Coffee logged!"
