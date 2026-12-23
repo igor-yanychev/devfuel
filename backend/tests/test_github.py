@@ -119,6 +119,24 @@ class TestSyncEmptyRepo409:
         count = sync_commits(session, token="tok", username="user")
         assert count == 0
 
+    @patch("app.services.github_sync.Github")
+    def test_empty_repo_skipped_others_synced(self, MockGithub, session: Session):
+        """Empty repo is skipped but other repos are still synced."""
+        from github.GithubException import GithubException
+
+        g = MockGithub.return_value
+        dt = datetime(2024, 6, 1, 12, 0, 0, tzinfo=timezone.utc)
+        exc = GithubException(409, {"message": "Git Repository is empty."}, None)
+        empty_repo = _make_mock_repo("user/empty", raise_on_iter=exc)
+        good_repo = _make_mock_repo(
+            "user/good",
+            commits=[_make_mock_commit("ccc", "msg", "user/good", dt)],
+        )
+        g.get_user.return_value.get_repos.return_value = [empty_repo, good_repo]
+
+        count = sync_commits(session, token="tok", username="user")
+        assert count == 1
+
 
 class TestSyncNotFound:
     """Unknown repo/user → 404."""
@@ -226,6 +244,18 @@ class TestSyncEndpoint:
 
         resp = client.post("/api/github/sync")
         assert resp.status_code == 401
+
+
+class TestSyncDaysLimit:
+    """POST /api/github/sync days parameter validation."""
+
+    def test_days_too_large(self, client: TestClient):
+        resp = client.post("/api/github/sync?days=99999999")
+        assert resp.status_code == 422
+
+    def test_days_zero(self, client: TestClient):
+        resp = client.post("/api/github/sync?days=0")
+        assert resp.status_code == 422
 
 
 class TestCommitsPagination:

@@ -1,10 +1,8 @@
 """Frontend tests using Streamlit AppTest with mocked API."""
 
-import os
 from pathlib import Path
 from unittest.mock import patch
 
-import pytest
 from requests.exceptions import ConnectionError as ReqConnectionError
 from streamlit.testing.v1 import AppTest
 
@@ -36,14 +34,18 @@ SAMPLE_GYM_SESSIONS = [
 SAMPLE_DAILY_STATS = [
     {
         "date": "2025-01-15",
-        "coffee_count": 2,
-        "total_caffeine_mg": 160,
+        "cups": 2,
+        "caffeine_mg": 160,
         "gym_minutes": 60,
-        "gym_count": 1,
+        "commits": 5,
     },
 ]
 
-SAMPLE_CORRELATION = {"pearson_r": 0.65, "days_used": 10}
+SAMPLE_CORRELATION = {
+    "days_used": 10,
+    "coffee_vs_commits": 0.65,
+    "gym_vs_commits": 0.42,
+}
 
 
 def _mock_api_success():
@@ -62,7 +64,7 @@ def _mock_api_empty():
         "api.list_coffees": [],
         "api.list_gym_sessions": [],
         "api.get_daily_stats": [],
-        "api.get_correlation": {"pearson_r": None, "days_used": 0},
+        "api.get_correlation": {"days_used": 0, "coffee_vs_commits": None, "gym_vs_commits": None},
     }
 
 
@@ -103,6 +105,7 @@ class TestAppWithData:
         metric_labels = [m.label for m in at.metric]
         assert any("Cups" in l for l in metric_labels)
         assert any("Caffeine" in l for l in metric_labels)
+        assert any("Commits" in l for l in metric_labels)
 
 
 class TestAppNoData:

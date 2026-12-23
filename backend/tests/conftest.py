@@ -27,6 +27,7 @@ def client_fixture(session: Session) -> Generator[TestClient, None, None]:
         yield session
 
     app.dependency_overrides[get_session] = get_session_override
-    with TestClient(app) as client:
-        yield client
+    # Avoid `with TestClient(app)` — that triggers the lifespan which
+    # runs create_all on the real engine and creates backend/devfuel.db.
+    yield TestClient(app)
     app.dependency_overrides.clear()

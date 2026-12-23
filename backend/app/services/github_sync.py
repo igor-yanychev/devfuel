@@ -121,8 +121,11 @@ def sync_commits(
             status_code=429,
         )
     except GithubException as exc:
+        msg = str(exc)
+        if exc.data and isinstance(exc.data, dict):
+            msg = exc.data.get("message", msg)
         raise GitHubSyncError(
-            f"GitHub API error: {exc.data.get('message', str(exc))}",
+            f"GitHub API error: {msg}",
             status_code=502,
         )
     finally:

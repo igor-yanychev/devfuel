@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 import requests
 
-API_URL = os.environ.get("API_URL", "http://localhost:8000")
+API_URL = os.environ.get("API_URL", "http://127.0.0.1:8000")
 TIMEOUT = 10
 
 
@@ -114,13 +114,17 @@ def list_commits(offset: int = 0, limit: int = 50) -> list[dict]:
 # --- Stats ---
 
 
-def get_daily_stats() -> list[dict]:
-    resp = requests.get(_url("/api/stats/daily"), timeout=TIMEOUT)
+def get_daily_stats(days: int = 30) -> list[dict]:
+    resp = requests.get(
+        _url("/api/stats/daily"), params={"days": days}, timeout=TIMEOUT
+    )
     resp.raise_for_status()
     return resp.json()
 
 
-def get_correlation() -> dict:
-    resp = requests.get(_url("/api/stats/correlation"), timeout=TIMEOUT)
+def get_correlation(days: int = 30) -> dict:
+    resp = requests.get(
+        _url("/api/stats/correlation"), params={"days": days}, timeout=TIMEOUT
+    )
     resp.raise_for_status()
     return resp.json()

@@ -1,14 +1,17 @@
+"""Stats API endpoints: daily aggregation and correlations."""
+
 from collections import defaultdict
-from datetime import date, datetime, timezone
-from statistics import correlation
+from datetime import date, datetime, timedelta, timezone
+from statistics import StatisticsError, correlation
 from typing import Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 from sqlmodel import Session, select
 
 from ..database import get_session
 from ..models.coffee import CoffeeLog
+from ..models.commit import GitHubCommit
 from ..models.gym import GymSession
 
 router = APIRouter(prefix="/api/stats", tags=["stats"])
@@ -16,15 +19,16 @@ router = APIRouter(prefix="/api/stats", tags=["stats"])
 
 class DailyStat(BaseModel):
     date: date
-    total_caffeine_mg: int
-    coffee_count: int
+    cups: int
+    caffeine_mg: int
     gym_minutes: int
-    gym_count: int
+    commits: int
 
 
 class CorrelationResponse(BaseModel):
-    pearson_r: Optional[float]
     days_used: int
+    coffee_vs_commits: Optional[float] = None
+    gym_vs_commits: Optional[float] = None
 
 
 def _to_local_date(dt: datetime) -> date:
@@ -32,110 +36,109 @@ def _to_local_date(dt: datetime) -> date:
     return dt.replace(tzinfo=timezone.utc).astimezone().date()
 
 
-@router.get("/daily", response_model=list[DailyStat])
-def daily_stats(session: Session = Depends(get_session)) -> list[DailyStat]:
-    """Daily aggregated stats, oldest first, today inclusive, empty days filled."""
+def _build_daily_map(
+    session: Session, since_date: date, until_date: date
+) -> dict[date, DailyStat]:
+    """Build a dict of DailyStat keyed by local date, covering the full range."""
     coffees = session.exec(select(CoffeeLog)).all()
     gyms = session.exec(select(GymSession)).all()
+    commits = session.exec(select(GitHubCommit)).all()
 
+    cups_by_day: dict[date, int] = defaultdict(int)
     caffeine_by_day: dict[date, int] = defaultdict(int)
-    coffee_count_by_day: dict[date, int] = defaultdict(int)
     gym_minutes_by_day: dict[date, int] = defaultdict(int)
-    gym_count_by_day: dict[date, int] = defaultdict(int)
-
-    all_dates: set[date] = set()
+    commits_by_day: dict[date, int] = defaultdict(int)
 
     for c in coffees:
         d = _to_local_date(c.logged_at)
-        all_dates.add(d)
-        caffeine_by_day[d] += c.caffeine_mg if c.caffeine_mg is not None else 0
-        coffee_count_by_day[d] += 1
+        if since_date <= d <= until_date:
+            cups_by_day[d] += 1
+            caffeine_by_day[d] += c.caffeine_mg if c.caffeine_mg is not None else 0
 
     for g in gyms:
         d = _to_local_date(g.logged_at)
-        all_dates.add(d)
-        gym_minutes_by_day[d] += g.duration_minutes
-        gym_count_by_day[d] += 1
+        if since_date <= d <= until_date:
+            gym_minutes_by_day[d] += g.duration_minutes
 
-    if not all_dates:
-        return []
+    for cm in commits:
+        d = _to_local_date(cm.committed_at)
+        if since_date <= d <= until_date:
+            commits_by_day[d] += 1
 
-    today = date.today()
-    all_dates.add(today)
-    start = min(all_dates)
-    end = max(all_dates)
-
-    result: list[DailyStat] = []
-    current = start
-    from datetime import timedelta
-
-    while current <= end:
-        result.append(
-            DailyStat(
-                date=current,
-                total_caffeine_mg=caffeine_by_day[current],
-                coffee_count=coffee_count_by_day[current],
-                gym_minutes=gym_minutes_by_day[current],
-                gym_count=gym_count_by_day[current],
-            )
+    result: dict[date, DailyStat] = {}
+    current = since_date
+    while current <= until_date:
+        result[current] = DailyStat(
+            date=current,
+            cups=cups_by_day[current],
+            caffeine_mg=caffeine_by_day[current],
+            gym_minutes=gym_minutes_by_day[current],
+            commits=commits_by_day[current],
         )
         current += timedelta(days=1)
 
     return result
 
 
+def _safe_correlation(x: list[float], y: list[float]) -> Optional[float]:
+    """Pearson correlation, returning None for constant series or insufficient data."""
+    if len(x) < 7:
+        return None
+    try:
+        return round(correlation(x, y), 4)
+    except StatisticsError:
+        return None
+
+
+@router.get("/daily", response_model=list[DailyStat])
+def daily_stats(
+    days: int = Query(default=30, ge=1, le=365),
+    session: Session = Depends(get_session),
+) -> list[DailyStat]:
+    """Daily aggregated stats, oldest first, exactly `days` rows ending today."""
+    today = date.today()
+    since_date = today - timedelta(days=days - 1)
+    daily_map = _build_daily_map(session, since_date, today)
+    return [daily_map[since_date + timedelta(days=i)] for i in range(days)]
+
+
 @router.get("/correlation", response_model=CorrelationResponse)
 def correlation_stats(
+    days: int = Query(default=30, ge=1, le=365),
     session: Session = Depends(get_session),
 ) -> CorrelationResponse:
-    """Pearson correlation between daily caffeine and gym minutes."""
-    coffees = session.exec(select(CoffeeLog)).all()
-    gyms = session.exec(select(GymSession)).all()
+    """Pearson correlation: cups vs commits, gym_minutes vs commits."""
+    today = date.today()
+    since_date = today - timedelta(days=days - 1)
+    daily_map = _build_daily_map(session, since_date, today)
 
-    if not coffees and not gyms:
-        return CorrelationResponse(pearson_r=None, days_used=0)
+    # Find first day with coffee or gym entry
+    first_entry: Optional[date] = None
+    for d in sorted(daily_map):
+        stat = daily_map[d]
+        if stat.cups > 0 or stat.gym_minutes > 0:
+            first_entry = d
+            break
 
-    caffeine_by_day: dict[date, int] = defaultdict(int)
-    gym_minutes_by_day: dict[date, int] = defaultdict(int)
+    if first_entry is None:
+        return CorrelationResponse(days_used=0)
 
-    coffee_dates: set[date] = set()
-    gym_dates: set[date] = set()
-
-    for c in coffees:
-        d = _to_local_date(c.logged_at)
-        coffee_dates.add(d)
-        caffeine_by_day[d] += c.caffeine_mg if c.caffeine_mg is not None else 0
-
-    for g in gyms:
-        d = _to_local_date(g.logged_at)
-        gym_dates.add(d)
-        gym_minutes_by_day[d] += g.duration_minutes
-
-    # Ignore days before the first coffee or gym entry
-    if not coffee_dates or not gym_dates:
-        return CorrelationResponse(pearson_r=None, days_used=0)
-
-    start = max(min(coffee_dates), min(gym_dates))
-    end = max(max(coffee_dates), max(gym_dates))
-
-    from datetime import timedelta
-
-    caff_values: list[float] = []
+    # Collect series from first_entry onward
+    cups_values: list[float] = []
     gym_values: list[float] = []
-    current = start
-    while current <= end:
-        caff_values.append(float(caffeine_by_day[current]))
-        gym_values.append(float(gym_minutes_by_day[current]))
+    commit_values: list[float] = []
+    current = first_entry
+    while current <= today:
+        stat = daily_map[current]
+        cups_values.append(float(stat.cups))
+        gym_values.append(float(stat.gym_minutes))
+        commit_values.append(float(stat.commits))
         current += timedelta(days=1)
 
-    days_used = len(caff_values)
+    days_used = len(cups_values)
 
-    if days_used < 7:
-        return CorrelationResponse(pearson_r=None, days_used=days_used)
-
-    # Check for constant series
-    if len(set(caff_values)) <= 1 or len(set(gym_values)) <= 1:
-        return CorrelationResponse(pearson_r=None, days_used=days_used)
-
-    pearson_r = correlation(caff_values, gym_values)
-    return CorrelationResponse(pearson_r=round(pearson_r, 4), days_used=days_used)
+    return CorrelationResponse(
+        days_used=days_used,
+        coffee_vs_commits=_safe_correlation(cups_values, commit_values),
+        gym_vs_commits=_safe_correlation(gym_values, commit_values),
+    )

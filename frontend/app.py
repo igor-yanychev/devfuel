@@ -1,10 +1,10 @@
 """DevFuel — Streamlit frontend."""
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 import plotly.graph_objects as go
 import streamlit as st
-from requests.exceptions import RequestException
+from requests.exceptions import HTTPError, RequestException
 
 import api
 
@@ -25,6 +25,18 @@ def _now_local_iso() -> str:
     return datetime.now().astimezone().isoformat()
 
 
+def _error_detail(exc: RequestException) -> str:
+    """Extract detail text from an API error response, if available."""
+    if isinstance(exc, HTTPError) and exc.response is not None:
+        try:
+            body = exc.response.json()
+            if "detail" in body:
+                return str(body["detail"])
+        except Exception:
+            pass
+    return str(exc)
+
+
 # ── Dashboard ──────────────────────────────────────────────────────────────
 
 with dashboard_tab:
@@ -37,65 +49,91 @@ with dashboard_tab:
         if st.button("🔄 Sync GitHub"):
             try:
                 result = api.sync_github(days=days)
-                st.success(f"Synced {result['synced']} commits")
+                st.toast(f"Synced {result['synced']} commits")
             except RequestException as exc:
-                st.error(f"GitHub sync failed: {exc}")
+                st.error(f"GitHub sync failed: {_error_detail(exc)}")
 
     # Fetch stats
     try:
-        daily_stats = api.get_daily_stats()
-        correlation_data = api.get_correlation()
+        daily_stats = api.get_daily_stats(days=days)
+        correlation_data = api.get_correlation(days=days)
     except RequestException as exc:
-        st.error(f"Could not load dashboard data: {exc}")
+        st.error(f"Could not load dashboard data: {_error_detail(exc)}")
         daily_stats = []
-        correlation_data = {"pearson_r": None, "days_used": 0}
-
-    # Filter to selected period
-    cutoff = (date.today() - timedelta(days=days)).isoformat()
-    filtered = [d for d in daily_stats if d["date"] >= cutoff]
+        correlation_data = {"days_used": 0, "coffee_vs_commits": None, "gym_vs_commits": None}
 
     # Totals
-    total_cups = sum(d["coffee_count"] for d in filtered)
-    total_caffeine = sum(d["total_caffeine_mg"] for d in filtered)
-    total_gym = sum(d["gym_minutes"] for d in filtered)
-    total_gym_sessions = sum(d["gym_count"] for d in filtered)
+    total_cups = sum(d["cups"] for d in daily_stats)
+    total_caffeine = sum(d["caffeine_mg"] for d in daily_stats)
+    total_gym = sum(d["gym_minutes"] for d in daily_stats)
+    total_commits = sum(d["commits"] for d in daily_stats)
 
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("☕ Cups", total_cups)
     c2.metric("💊 Caffeine (mg)", total_caffeine)
     c3.metric("🏋️ Gym (min)", total_gym)
-    c4.metric("🏃 Gym Sessions", total_gym_sessions)
+    c4.metric("💻 Commits", total_commits)
 
     # Daily chart
-    if filtered:
-        dates = [d["date"] for d in filtered]
+    if daily_stats:
+        dates = [d["date"] for d in daily_stats]
         fig = go.Figure()
-        fig.add_trace(go.Bar(x=dates, y=[d["coffee_count"] for d in filtered], name="Cups", yaxis="y"))
-        fig.add_trace(go.Bar(x=dates, y=[d["gym_minutes"] for d in filtered], name="Gym (min)", yaxis="y2"))
+        fig.add_trace(
+            go.Bar(x=dates, y=[d["cups"] for d in daily_stats], name="Cups", yaxis="y")
+        )
+        fig.add_trace(
+            go.Bar(
+                x=dates,
+                y=[d["commits"] for d in daily_stats],
+                name="Commits",
+                yaxis="y",
+            )
+        )
+        fig.add_trace(
+            go.Scatter(
+                x=dates,
+                y=[d["gym_minutes"] for d in daily_stats],
+                name="Gym (min)",
+                yaxis="y2",
+                mode="lines+markers",
+            )
+        )
         fig.update_layout(
             title=f"Daily Activity — Last {days} Days",
             xaxis_title="Date",
-            yaxis=dict(title="Cups", side="left"),
+            yaxis=dict(title="Cups / Commits", side="left"),
             yaxis2=dict(title="Gym (min)", overlaying="y", side="right"),
             barmode="group",
             height=400,
         )
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width="stretch")
     else:
         st.info("No data yet. Add some coffee or gym entries!")
 
-    # Correlation
-    st.subheader("Correlation")
+    # Correlations
+    st.subheader("Correlations")
     if correlation_data["days_used"] < 7:
-        st.info("Not enough data yet (need at least 7 days with both coffee and gym entries).")
-    elif correlation_data["pearson_r"] is None:
-        st.info("Cannot compute correlation — one of the series is constant.")
+        st.info("Not enough data yet (need at least 7 days).")
     else:
-        r = correlation_data["pearson_r"]
-        strength = "strong" if abs(r) > 0.7 else "moderate" if abs(r) > 0.4 else "weak"
-        direction = "positive" if r > 0 else "negative"
-        st.metric("Caffeine ↔ Gym Correlation", f"{r:.4f}")
-        st.caption(f"A {strength} {direction} correlation between daily caffeine intake and gym minutes ({correlation_data['days_used']} days).")
+        # Coffee vs commits
+        coffee_r = correlation_data.get("coffee_vs_commits")
+        if coffee_r is not None:
+            strength = "strong" if abs(coffee_r) > 0.7 else "moderate" if abs(coffee_r) > 0.4 else "weak"
+            direction = "positive" if coffee_r > 0 else "negative"
+            st.metric("☕ Coffee ↔ Commits", f"{coffee_r:.4f}")
+            st.caption(f"A {strength} {direction} correlation between daily cups and commits.")
+        else:
+            st.info("Coffee ↔ Commits: not enough data yet.")
+
+        # Gym vs commits
+        gym_r = correlation_data.get("gym_vs_commits")
+        if gym_r is not None:
+            strength = "strong" if abs(gym_r) > 0.7 else "moderate" if abs(gym_r) > 0.4 else "weak"
+            direction = "positive" if gym_r > 0 else "negative"
+            st.metric("🏋️ Gym ↔ Commits", f"{gym_r:.4f}")
+            st.caption(f"A {strength} {direction} correlation between daily gym minutes and commits.")
+        else:
+            st.info("Gym ↔ Commits: not enough data yet.")
 
 
 # ── Coffee ─────────────────────────────────────────────────────────────────
@@ -117,16 +155,15 @@ with coffee_tab:
                     notes=notes or None,
                     logged_at=_now_local_iso(),
                 )
-                st.success("Coffee logged!")
-                st.rerun()
+                st.toast("Coffee logged!")
             except RequestException as exc:
-                st.error(f"Failed to add coffee: {exc}")
+                st.error(f"Failed to add coffee: {_error_detail(exc)}")
 
     st.subheader("Recent Coffees")
     try:
         coffees = api.list_coffees(limit=20)
     except RequestException as exc:
-        st.error(f"Could not load coffees: {exc}")
+        st.error(f"Could not load coffees: {_error_detail(exc)}")
         coffees = []
 
     for c in coffees:
@@ -140,7 +177,7 @@ with coffee_tab:
                     api.delete_coffee(c["id"])
                     st.rerun()
                 except RequestException as exc:
-                    st.error(f"Delete failed: {exc}")
+                    st.error(f"Delete failed: {_error_detail(exc)}")
 
 
 # ── Gym ────────────────────────────────────────────────────────────────────
@@ -162,16 +199,15 @@ with gym_tab:
                     notes=gym_notes or None,
                     logged_at=_now_local_iso(),
                 )
-                st.success("Gym session logged!")
-                st.rerun()
+                st.toast("Gym session logged!")
             except RequestException as exc:
-                st.error(f"Failed to add gym session: {exc}")
+                st.error(f"Failed to add gym session: {_error_detail(exc)}")
 
     st.subheader("Recent Gym Sessions")
     try:
         sessions = api.list_gym_sessions(limit=20)
     except RequestException as exc:
-        st.error(f"Could not load gym sessions: {exc}")
+        st.error(f"Could not load gym sessions: {_error_detail(exc)}")
         sessions = []
 
     for s in sessions:
@@ -185,4 +221,4 @@ with gym_tab:
                     api.delete_gym_session(s["id"])
                     st.rerun()
                 except RequestException as exc:
-                    st.error(f"Delete failed: {exc}")
+                    st.error(f"Delete failed: {_error_detail(exc)}")

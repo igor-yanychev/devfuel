@@ -14,7 +14,7 @@ router = APIRouter(prefix="/api/github", tags=["github"])
 
 @router.post("/sync")
 def sync_github_commits(
-    days: int = Query(default=90, ge=1),
+    days: int = Query(default=90, ge=1, le=365),
     repo: Optional[str] = None,
     session: Session = Depends(get_session),
 ) -> dict:

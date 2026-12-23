@@ -1,11 +1,13 @@
 # DevFuel
 
-DevFuel is a developer productivity dashboard that tracks your GitHub activity and provides statistics about your contributions across public repositories.
+DevFuel is a local, single-user app that logs coffee and gym sessions, syncs
+GitHub commits, and shows whether coffee and gym habits correlate with commit
+frequency.
 
 ## Prerequisites
 
 - Python 3.11+
-- A GitHub account
+- A GitHub account (for commit syncing)
 
 ## Setup
 
@@ -17,19 +19,12 @@ DevFuel is a developer productivity dashboard that tracks your GitHub activity a
 4. **Do not select any scopes.** A classic token with no scopes is sufficient because DevFuel only reads public repository data.
 5. Click **Generate token** and copy the value.
 
-### 2. Configure the Backend
+### 2. Backend
 
 ```bash
 cd backend
 python -m venv .venv
-
-# Windows
-.venv\Scripts\activate
-
-# macOS/Linux
-source .venv/bin/activate
-
-pip install -r requirements.txt
+.venv\Scripts\python -m pip install -r requirements.txt
 ```
 
 Copy the example environment file and fill in your values:
@@ -46,19 +41,12 @@ GITHUB_USERNAME=your_github_username
 DATABASE_URL=sqlite:///devfuel.db
 ```
 
-### 3. Configure the Frontend
+### 3. Frontend
 
 ```bash
 cd frontend
 python -m venv .venv
-
-# Windows
-.venv\Scripts\activate
-
-# macOS/Linux
-source .venv/bin/activate
-
-pip install -r requirements.txt
+.venv\Scripts\python -m pip install -r requirements.txt
 ```
 
 ## Running
@@ -67,37 +55,34 @@ pip install -r requirements.txt
 
 ```bash
 cd backend
-.venv/Scripts/activate   # or source .venv/bin/activate
-uvicorn app.main:app --reload --port 8000
+.venv\Scripts\python -m uvicorn app.main:app --reload --port 8000
 ```
 
 ### Frontend (port 8501)
 
 ```bash
 cd frontend
-.venv/Scripts/activate   # or source .venv/bin/activate
-streamlit run app.py --server.port 8501
+.venv\Scripts\python -m streamlit run app.py --server.port 8501 --server.address 127.0.0.1
 ```
+
+The app has no login and must not be open to the network.
 
 ## Testing
 
 ```bash
 cd backend
-.venv/Scripts/activate
-pytest
+.venv\Scripts\python -m pytest tests/ -v
 ```
 
 ```bash
 cd frontend
-.venv/Scripts/activate
-pytest
+.venv\Scripts\python -m pytest tests/ -v
 ```
 
 ## Linting
 
 ```bash
 cd backend
-.venv/Scripts/activate
-ruff check .
-ruff format --check .
+.venv\Scripts\python -m ruff check .
+.venv\Scripts\python -m ruff format --check .
 ```
