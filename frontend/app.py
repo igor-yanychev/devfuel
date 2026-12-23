@@ -193,7 +193,8 @@ with dashboard_tab:
             title=f"Daily Activity — Last {days} Days",
             xaxis_title="Date",
             yaxis=dict(title="Cups / Commits", side="left"),
-            yaxis2=dict(title="Gym (min)", overlaying="y", side="right"),
+            yaxis2=dict(title="Gym (min)", overlaying="y", side="right", rangemode="tozero", showgrid=False),
+            legend=dict(orientation="h", x=1, xanchor="right", y=1.15),
             barmode="group",
             height=400,
         )
