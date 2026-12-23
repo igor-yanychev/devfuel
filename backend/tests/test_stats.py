@@ -1,6 +1,6 @@
 """Tests for the stats API endpoints."""
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi.testclient import TestClient
 from sqlmodel import Session
@@ -13,8 +13,8 @@ from app.models.gym import GymSession
 # /api/stats/daily
 # ---------------------------------------------------------------------------
 
-class TestDailyStats:
 
+class TestDailyStats:
     def test_empty_db(self, client: TestClient):
         resp = client.get("/api/stats/daily")
         assert resp.status_code == 200
@@ -23,16 +23,29 @@ class TestDailyStats:
     def test_aggregation_with_empty_days(self, session: Session, client: TestClient):
         """Two coffees on day-1, one gym on day-3 → day-2 is zeroed."""
         base = datetime(2024, 6, 10, 12, 0, 0)  # naive UTC
-        session.add(CoffeeLog(
-            drink_type="espresso", size_ml=30, caffeine_mg=80, logged_at=base,
-        ))
-        session.add(CoffeeLog(
-            drink_type="latte", size_ml=250, caffeine_mg=120, logged_at=base,
-        ))
-        session.add(GymSession(
-            activity_type="run", duration_minutes=45,
-            logged_at=base + timedelta(days=2),
-        ))
+        session.add(
+            CoffeeLog(
+                drink_type="espresso",
+                size_ml=30,
+                caffeine_mg=80,
+                logged_at=base,
+            )
+        )
+        session.add(
+            CoffeeLog(
+                drink_type="latte",
+                size_ml=250,
+                caffeine_mg=120,
+                logged_at=base,
+            )
+        )
+        session.add(
+            GymSession(
+                activity_type="run",
+                duration_minutes=45,
+                logged_at=base + timedelta(days=2),
+            )
+        )
         session.commit()
 
         resp = client.get("/api/stats/daily")
@@ -44,6 +57,7 @@ class TestDailyStats:
 
         # Determine the local dates for the entries
         from app.routers.stats import _to_local_date
+
         coffee_day = _to_local_date(base).isoformat()
         gym_day = _to_local_date(base + timedelta(days=2)).isoformat()
         middle_day = (_to_local_date(base) + timedelta(days=1)).isoformat()
@@ -58,13 +72,21 @@ class TestDailyStats:
     def test_timezone_edge_case(self, session: Session, client: TestClient):
         """Entry at yesterday 23:30 UTC — expected day computed with astimezone()."""
         yesterday_utc = datetime.now(timezone.utc).replace(
-            hour=23, minute=30, second=0, microsecond=0,
+            hour=23,
+            minute=30,
+            second=0,
+            microsecond=0,
         ) - timedelta(days=1)
         naive_utc = yesterday_utc.replace(tzinfo=None)
 
-        session.add(CoffeeLog(
-            drink_type="drip", size_ml=350, caffeine_mg=150, logged_at=naive_utc,
-        ))
+        session.add(
+            CoffeeLog(
+                drink_type="drip",
+                size_ml=350,
+                caffeine_mg=150,
+                logged_at=naive_utc,
+            )
+        )
         session.commit()
 
         # Compute expected local date the same way the production code does
@@ -77,10 +99,14 @@ class TestDailyStats:
 
     def test_null_caffeine_mg(self, session: Session, client: TestClient):
         """Coffee with caffeine_mg=None should contribute 0 to total."""
-        session.add(CoffeeLog(
-            drink_type="decaf", size_ml=250, caffeine_mg=None,
-            logged_at=datetime(2024, 6, 10, 12, 0, 0),
-        ))
+        session.add(
+            CoffeeLog(
+                drink_type="decaf",
+                size_ml=250,
+                caffeine_mg=None,
+                logged_at=datetime(2024, 6, 10, 12, 0, 0),
+            )
+        )
         session.commit()
 
         resp = client.get("/api/stats/daily")
@@ -88,6 +114,7 @@ class TestDailyStats:
         assert len(data) >= 1
         # Find the row for our coffee
         from app.routers.stats import _to_local_date
+
         d = _to_local_date(datetime(2024, 6, 10, 12, 0, 0)).isoformat()
         row = next(r for r in data if r["date"] == d)
         assert row["total_caffeine_mg"] == 0
@@ -98,8 +125,8 @@ class TestDailyStats:
 # /api/stats/correlation
 # ---------------------------------------------------------------------------
 
-class TestCorrelation:
 
+class TestCorrelation:
     def test_empty_db(self, client: TestClient):
         resp = client.get("/api/stats/correlation")
         assert resp.status_code == 200
@@ -112,13 +139,21 @@ class TestCorrelation:
         base = datetime(2024, 1, 1, 12, 0, 0)
         for i in range(10):
             dt = base + timedelta(days=i)
-            session.add(CoffeeLog(
-                drink_type="coffee", size_ml=250,
-                caffeine_mg=100 + i * 20, logged_at=dt,
-            ))
-            session.add(GymSession(
-                activity_type="run", duration_minutes=30 + i * 5, logged_at=dt,
-            ))
+            session.add(
+                CoffeeLog(
+                    drink_type="coffee",
+                    size_ml=250,
+                    caffeine_mg=100 + i * 20,
+                    logged_at=dt,
+                )
+            )
+            session.add(
+                GymSession(
+                    activity_type="run",
+                    duration_minutes=30 + i * 5,
+                    logged_at=dt,
+                )
+            )
         session.commit()
 
         resp = client.get("/api/stats/correlation")
@@ -132,12 +167,21 @@ class TestCorrelation:
         base = datetime(2024, 1, 1, 12, 0, 0)
         for i in range(3):
             dt = base + timedelta(days=i)
-            session.add(CoffeeLog(
-                drink_type="coffee", size_ml=250, caffeine_mg=100, logged_at=dt,
-            ))
-            session.add(GymSession(
-                activity_type="run", duration_minutes=30, logged_at=dt,
-            ))
+            session.add(
+                CoffeeLog(
+                    drink_type="coffee",
+                    size_ml=250,
+                    caffeine_mg=100,
+                    logged_at=dt,
+                )
+            )
+            session.add(
+                GymSession(
+                    activity_type="run",
+                    duration_minutes=30,
+                    logged_at=dt,
+                )
+            )
         session.commit()
 
         resp = client.get("/api/stats/correlation")
@@ -150,12 +194,21 @@ class TestCorrelation:
         base = datetime(2024, 1, 1, 12, 0, 0)
         for i in range(10):
             dt = base + timedelta(days=i)
-            session.add(CoffeeLog(
-                drink_type="coffee", size_ml=250, caffeine_mg=100, logged_at=dt,
-            ))
-            session.add(GymSession(
-                activity_type="run", duration_minutes=30, logged_at=dt,
-            ))
+            session.add(
+                CoffeeLog(
+                    drink_type="coffee",
+                    size_ml=250,
+                    caffeine_mg=100,
+                    logged_at=dt,
+                )
+            )
+            session.add(
+                GymSession(
+                    activity_type="run",
+                    duration_minutes=30,
+                    logged_at=dt,
+                )
+            )
         session.commit()
 
         resp = client.get("/api/stats/correlation")

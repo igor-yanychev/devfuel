@@ -17,7 +17,10 @@ from app.services.github_sync import GitHubSyncError, sync_commits
 # Helpers
 # ---------------------------------------------------------------------------
 
-def _make_mock_commit(sha: str, message: str, repo_name: str, date: datetime) -> MagicMock:
+
+def _make_mock_commit(
+    sha: str, message: str, repo_name: str, date: datetime
+) -> MagicMock:
     """Return a mock that quacks like a PyGithub Commit."""
     commit = MagicMock()
     commit.sha = sha
@@ -46,6 +49,7 @@ def _make_mock_repo(full_name: str, commits=None, raise_on_iter=None):
 # ---------------------------------------------------------------------------
 # sync_commits unit tests
 # ---------------------------------------------------------------------------
+
 
 class TestSyncCommitsSuccess:
     """Happy-path sync."""
@@ -79,8 +83,11 @@ class TestSyncCommitsDuplicates:
 
         # Pre-insert a commit
         existing = GitHubCommit(
-            sha="aaa", message="existing", repo_name="user/repo",
-            committed_at=dt.replace(tzinfo=None), url="https://example.com",
+            sha="aaa",
+            message="existing",
+            repo_name="user/repo",
+            committed_at=dt.replace(tzinfo=None),
+            url="https://example.com",
         )
         session.add(existing)
         session.commit()
@@ -122,7 +129,9 @@ class TestSyncNotFound:
 
         g = MockGithub.return_value
         g.get_user.return_value.get_repos.side_effect = UnknownObjectException(
-            404, {"message": "Not Found"}, None,
+            404,
+            {"message": "Not Found"},
+            None,
         )
 
         with pytest.raises(GitHubSyncError) as exc_info:
@@ -139,7 +148,9 @@ class TestSyncBadCredentials:
 
         g = MockGithub.return_value
         g.get_user.return_value.get_repos.side_effect = BadCredentialsException(
-            401, {"message": "Bad credentials"}, None,
+            401,
+            {"message": "Bad credentials"},
+            None,
         )
 
         with pytest.raises(GitHubSyncError) as exc_info:
@@ -156,7 +167,9 @@ class TestSyncRateLimit:
 
         g = MockGithub.return_value
         g.get_user.return_value.get_repos.side_effect = RateLimitExceededException(
-            429, {"message": "rate limit"}, None,
+            429,
+            {"message": "rate limit"},
+            None,
         )
         reset_dt = datetime(2024, 7, 1, 0, 0, 0)
         g.get_rate_limit.return_value.resources.core.reset = reset_dt
@@ -189,6 +202,7 @@ class TestSyncNoUsername:
 # API endpoint tests
 # ---------------------------------------------------------------------------
 
+
 class TestSyncEndpoint:
     """POST /api/github/sync endpoint."""
 
@@ -220,10 +234,14 @@ class TestCommitsPagination:
     def test_pagination(self, session: Session, client: TestClient):
         # Insert 5 commits
         for i in range(5):
-            session.add(GitHubCommit(
-                sha=f"sha{i}", message=f"msg{i}", repo_name="u/r",
-                committed_at=datetime(2024, 6, 1, i, 0, 0),
-            ))
+            session.add(
+                GitHubCommit(
+                    sha=f"sha{i}",
+                    message=f"msg{i}",
+                    repo_name="u/r",
+                    committed_at=datetime(2024, 6, 1, i, 0, 0),
+                )
+            )
         session.commit()
 
         resp = client.get("/api/github/commits?offset=0&limit=2")

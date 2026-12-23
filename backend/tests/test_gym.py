@@ -60,6 +60,7 @@ def test_patch_gym_session_not_found(client: TestClient):
 
 # --- Validation: create ---
 
+
 def test_create_empty_activity_type(client: TestClient):
     r = client.post("/api/gym/", json={"activity_type": "", "duration_minutes": 30})
     assert r.status_code == 422
@@ -71,12 +72,16 @@ def test_create_whitespace_activity_type(client: TestClient):
 
 
 def test_create_negative_duration(client: TestClient):
-    r = client.post("/api/gym/", json={"activity_type": "Running", "duration_minutes": -5})
+    r = client.post(
+        "/api/gym/", json={"activity_type": "Running", "duration_minutes": -5}
+    )
     assert r.status_code == 422
 
 
 def test_create_zero_duration(client: TestClient):
-    r = client.post("/api/gym/", json={"activity_type": "Running", "duration_minutes": 0})
+    r = client.post(
+        "/api/gym/", json={"activity_type": "Running", "duration_minutes": 0}
+    )
     assert r.status_code == 422
 
 
@@ -93,6 +98,7 @@ def test_create_valid_intensity(client: TestClient):
 
 # --- Validation: PATCH invalid values ---
 
+
 def test_patch_duration_minutes_zero(client: TestClient):
     gid = client.post("/api/gym/", json=VALID_GYM).json()["id"]
     r = client.patch(f"/api/gym/{gid}", json={"duration_minutes": 0})
@@ -108,6 +114,7 @@ def test_patch_empty_activity_type(client: TestClient):
 
 
 # --- PATCH null handling ---
+
 
 def test_patch_activity_type_null(client: TestClient):
     gid = client.post("/api/gym/", json=VALID_GYM).json()["id"]
@@ -129,6 +136,7 @@ def test_patch_logged_at_null(client: TestClient):
 
 # --- Timezone normalization ---
 
+
 def test_patch_logged_at_timezone_normalized(client: TestClient):
     gid = client.post("/api/gym/", json=VALID_GYM).json()["id"]
     r = client.patch(f"/api/gym/{gid}", json={"logged_at": "2024-06-15T12:00:00+05:00"})
@@ -137,6 +145,8 @@ def test_patch_logged_at_timezone_normalized(client: TestClient):
 
 
 def test_create_logged_at_timezone_normalized(client: TestClient):
-    r = client.post("/api/gym/", json={**VALID_GYM, "logged_at": "2024-06-15T12:00:00+05:00"})
+    r = client.post(
+        "/api/gym/", json={**VALID_GYM, "logged_at": "2024-06-15T12:00:00+05:00"}
+    )
     assert r.status_code == 201
     assert "07:00:00" in r.json()["logged_at"]

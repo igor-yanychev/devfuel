@@ -31,7 +31,12 @@ def list_gym_sessions(
     session: Session = Depends(get_session),
 ) -> list[GymSession]:
     """List gym session entries with pagination."""
-    statement = select(GymSession).order_by(GymSession.logged_at.desc()).offset(offset).limit(limit)
+    statement = (
+        select(GymSession)
+        .order_by(GymSession.logged_at.desc())
+        .offset(offset)
+        .limit(limit)
+    )
     return session.exec(statement).all()
 
 
@@ -66,9 +71,7 @@ def update_gym_session(
 
 
 @router.delete("/{gym_id}")
-def delete_gym_session(
-    gym_id: int, session: Session = Depends(get_session)
-) -> dict:
+def delete_gym_session(gym_id: int, session: Session = Depends(get_session)) -> dict:
     """Delete a gym session entry."""
     gym_session = session.get(GymSession, gym_id)
     if not gym_session:

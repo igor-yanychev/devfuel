@@ -20,8 +20,12 @@ def test_list_coffees_empty(client: TestClient):
 
 
 def test_list_coffees_newest_first(client: TestClient):
-    client.post("/api/coffee/", json={**VALID_COFFEE, "logged_at": "2024-01-01T10:00:00Z"})
-    client.post("/api/coffee/", json={**VALID_COFFEE, "logged_at": "2024-01-02T10:00:00Z"})
+    client.post(
+        "/api/coffee/", json={**VALID_COFFEE, "logged_at": "2024-01-01T10:00:00Z"}
+    )
+    client.post(
+        "/api/coffee/", json={**VALID_COFFEE, "logged_at": "2024-01-02T10:00:00Z"}
+    )
     data = client.get("/api/coffee/").json()
     assert data[0]["logged_at"] > data[1]["logged_at"]
 
@@ -60,6 +64,7 @@ def test_patch_coffee_not_found(client: TestClient):
 
 # --- Validation: create ---
 
+
 def test_create_empty_drink_type(client: TestClient):
     r = client.post("/api/coffee/", json={"drink_type": "", "size_ml": 60})
     assert r.status_code == 422
@@ -76,11 +81,14 @@ def test_create_negative_size_ml(client: TestClient):
 
 
 def test_create_negative_caffeine_mg(client: TestClient):
-    r = client.post("/api/coffee/", json={"drink_type": "Latte", "size_ml": 60, "caffeine_mg": -1})
+    r = client.post(
+        "/api/coffee/", json={"drink_type": "Latte", "size_ml": 60, "caffeine_mg": -1}
+    )
     assert r.status_code == 422
 
 
 # --- Validation: PATCH invalid values ---
+
 
 def test_patch_size_ml_negative(client: TestClient):
     cid = client.post("/api/coffee/", json=VALID_COFFEE).json()["id"]
@@ -104,6 +112,7 @@ def test_patch_caffeine_mg_negative(client: TestClient):
 
 # --- PATCH null handling ---
 
+
 def test_patch_drink_type_null(client: TestClient):
     cid = client.post("/api/coffee/", json=VALID_COFFEE).json()["id"]
     r = client.patch(f"/api/coffee/{cid}", json={"drink_type": None})
@@ -124,15 +133,20 @@ def test_patch_logged_at_null(client: TestClient):
 
 # --- Timezone normalization ---
 
+
 def test_patch_logged_at_timezone_normalized(client: TestClient):
     cid = client.post("/api/coffee/", json=VALID_COFFEE).json()["id"]
-    r = client.patch(f"/api/coffee/{cid}", json={"logged_at": "2024-06-15T12:00:00+05:00"})
+    r = client.patch(
+        f"/api/coffee/{cid}", json={"logged_at": "2024-06-15T12:00:00+05:00"}
+    )
     assert r.status_code == 200
     # +05:00 offset means stored as 07:00 UTC
     assert "07:00:00" in r.json()["logged_at"]
 
 
 def test_create_logged_at_timezone_normalized(client: TestClient):
-    r = client.post("/api/coffee/", json={**VALID_COFFEE, "logged_at": "2024-06-15T12:00:00+05:00"})
+    r = client.post(
+        "/api/coffee/", json={**VALID_COFFEE, "logged_at": "2024-06-15T12:00:00+05:00"}
+    )
     assert r.status_code == 201
     assert "07:00:00" in r.json()["logged_at"]
