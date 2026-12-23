@@ -24,6 +24,7 @@ jobs:
 
       - name: Deploy
         run: |
+          kubectl create secret generic devfuel-github --from-env-file=backend/.env.example
           kubectl apply -f k8s/
           kubectl rollout status deployment/backend --timeout=120s
           kubectl rollout status deployment/frontend --timeout=120s
