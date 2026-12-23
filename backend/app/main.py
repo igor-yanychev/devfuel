@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from sqlmodel import SQLModel
 
 from .database import engine
-from .routers import coffee_router, gym_router, stats_router
+from .routers import coffee_router, github_router, gym_router, stats_router
 
 
 @asynccontextmanager
@@ -17,5 +17,6 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="DevFuel API", lifespan=lifespan)
 
 app.include_router(coffee_router)
+app.include_router(github_router)
 app.include_router(gym_router)
 app.include_router(stats_router)
