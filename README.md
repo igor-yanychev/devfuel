@@ -1,88 +1,98 @@
 # DevFuel
 
-DevFuel is a local, single-user app that logs coffee and gym sessions, syncs
-GitHub commits, and shows whether coffee and gym habits correlate with commit
-frequency.
+[![tests](https://github.com/igor-yanychev/devfuel/actions/workflows/tests.yml/badge.svg)](https://github.com/igor-yanychev/devfuel/actions/workflows/tests.yml)
 
-## Prerequisites
+Do coffee and gym help me write more code? DevFuel is a small local app that
+logs coffee and gym sessions, syncs my GitHub commits, and shows how they
+relate.
 
-- Python 3.11+
-- A GitHub account (for commit syncing)
+![Dashboard with sample data](docs/dashboard.png)
+
+*Sample data.*
+
+## Features
+
+- Log coffee and gym sessions, see recent entries and delete them
+- Sync commits from your public GitHub repos
+- Dashboard for the last 7, 30 or 90 days with totals and a daily chart
+- Correlation of coffee and gym time with commits
+- REST API with interactive docs at `/docs`
+
+## Tech stack
+
+| Part | Tools |
+|------|-------|
+| Backend | Python, FastAPI, SQLModel, SQLite, PyGithub |
+| Frontend | Streamlit, Plotly |
+| Quality | pytest, Ruff, GitHub Actions |
+
+## How it works
+
+```
+Streamlit (8501)  ->  FastAPI (8000)  ->  SQLite
+                           |
+                           +->  GitHub API (commit sync)
+```
+
+- Times are stored in UTC and grouped by day in your local timezone.
+- The correlation is Pearson's r on daily values. It needs at least 7 days of
+  data, and it does not prove that one thing causes the other.
+- The sync skips empty repos and commits it already has, and shows a clear
+  message for a bad token or a rate limit.
 
 ## Setup
 
-### 1. Create a GitHub Personal Access Token
+You need Python 3.13 and a GitHub account. The commands are for Windows
+PowerShell. On macOS and Linux, use `.venv/bin/python` instead of
+`.venv\Scripts\python`.
 
-1. Go to **Settings > Developer settings > Personal access tokens > Tokens (classic)** on GitHub.
+### 1. GitHub token
+
+1. On GitHub, open **Settings > Developer settings > Personal access tokens > Tokens (classic)**.
 2. Click **Generate new token (classic)**.
-3. Give it a descriptive name (e.g. "DevFuel").
-4. **Do not select any scopes.** A classic token with no scopes is sufficient because DevFuel only reads public repository data.
-5. Click **Generate token** and copy the value.
+3. **Do not select any scopes.** DevFuel only reads public data.
+4. Copy the token.
 
 ### 2. Backend
 
-```bash
+```powershell
 cd backend
 python -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
-```
-
-Copy the example environment file and fill in your values:
-
-```bash
 cp .env.example .env
 ```
 
-Edit `.env`:
+Put your token and GitHub username in `backend/.env`. Git ignores this file.
 
-```
-GITHUB_TOKEN=ghp_your_token_here
-GITHUB_USERNAME=your_github_username
-DATABASE_URL=sqlite:///devfuel.db
+```powershell
+.venv\Scripts\python -m uvicorn app.main:app --port 8000
 ```
 
 ### 3. Frontend
 
-```bash
+Open a second terminal. The frontend needs its own virtual environment.
+
+```powershell
 cd frontend
 python -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
-```
-
-## Running
-
-### Backend (port 8000)
-
-```bash
-cd backend
-.venv\Scripts\python -m uvicorn app.main:app --reload --port 8000
-```
-
-### Frontend (port 8501)
-
-```bash
-cd frontend
 .venv\Scripts\python -m streamlit run app.py --server.port 8501 --server.address 127.0.0.1
 ```
 
-The app has no login and must not be open to the network.
+Open http://127.0.0.1:8501. The app has no login, so keep it on your own
+computer.
 
-## Testing
+## Tests
 
-```bash
-cd backend
-.venv\Scripts\python -m pytest tests/ -v
+Run in `backend` or `frontend`:
+
+```powershell
+.venv\Scripts\python -m pytest
 ```
 
-```bash
-cd frontend
-.venv\Scripts\python -m pytest tests/ -v
-```
+Lint, in `backend`:
 
-## Linting
-
-```bash
-cd backend
+```powershell
 .venv\Scripts\python -m ruff check .
 .venv\Scripts\python -m ruff format --check .
 ```
