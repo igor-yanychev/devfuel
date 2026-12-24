@@ -2,6 +2,7 @@
 
 [![tests](https://github.com/igor-yanychev/devfuel/actions/workflows/tests.yml/badge.svg)](https://github.com/igor-yanychev/devfuel/actions/workflows/tests.yml)
 [![kubernetes](https://github.com/igor-yanychev/devfuel/actions/workflows/kubernetes.yml/badge.svg)](https://github.com/igor-yanychev/devfuel/actions/workflows/kubernetes.yml)
+[![docker](https://github.com/igor-yanychev/devfuel/actions/workflows/docker.yml/badge.svg)](https://github.com/igor-yanychev/devfuel/actions/workflows/docker.yml)
 
 Do coffee and gym help me write more code? DevFuel is a small local app that
 logs coffee and gym sessions, syncs my GitHub commits, and shows how they
@@ -18,7 +19,7 @@ relate.
 - Dashboard for the last 7, 30 or 90 days with totals and a daily chart
 - Correlation of coffee and gym time with commits
 - REST API with interactive docs at `/docs`
-- Runs locally or on Kubernetes
+- Runs locally, with Docker Compose, or on Kubernetes
 
 ## Tech stack
 
@@ -27,7 +28,7 @@ relate.
 | Backend | Python, FastAPI, SQLModel, SQLite, PyGithub |
 | Frontend | Streamlit, Plotly |
 | Quality | pytest, Ruff, GitHub Actions |
-| Deployment | Docker, Kubernetes |
+| Deployment | Docker, Docker Compose, Kubernetes |
 
 ## How it works
 
@@ -43,7 +44,76 @@ Streamlit (8501)  ->  FastAPI (8000)  ->  SQLite
 - The sync skips empty repos and commits it already has, and shows a clear
   message for a bad token or a rate limit.
 
-## Setup
+## Quick start with Docker
+
+```bash
+git clone https://github.com/igor-yanychev/devfuel.git
+cd devfuel
+docker compose up -d
+```
+
+Open http://127.0.0.1:8501. The app has no login, so keep it on your own
+computer.
+
+### GitHub sync
+
+To sync your GitHub commits, copy the example env file and fill in your token
+and username:
+
+```bash
+cp .env.example .env
+```
+
+Edit `.env` with your GitHub token and username (see the
+[GitHub token steps](#1-github-token) in "Run without Docker" for how to
+create one), then restart:
+
+```bash
+docker compose up -d
+```
+
+### Update
+
+```bash
+docker compose pull
+docker compose up -d
+```
+
+### Stop
+
+Stop the app but keep your data:
+
+```bash
+docker compose down
+```
+
+Stop the app and delete all data:
+
+```bash
+docker compose down -v
+```
+
+### Own code changes
+
+If you edit the source code, rebuild and restart:
+
+```bash
+docker compose up -d --build
+```
+
+### Server access
+
+To run on a remote server, copy only `compose.yaml` and `.env` to the server.
+Then connect with port forwarding:
+
+```bash
+ssh -L 8501:127.0.0.1:8501 user@server
+```
+
+On the server, run `docker compose up -d` and open http://127.0.0.1:8501 on
+your local machine.
+
+## Run without Docker
 
 You need Python 3.13 and a GitHub account. The commands are for Windows
 PowerShell. On macOS and Linux, use `.venv/bin/python` instead of

@@ -1,0 +1,42 @@
+name: devfuel
+
+services:
+  backend:
+    image: ghcr.io/igor-yanychev/devfuel-backend:latest
+    build: ./backend
+    environment:
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      GITHUB_USERNAME: ${GITHUB_USERNAME:-}
+      DATABASE_URL: sqlite:////data/devfuel.db
+      TZ: ${TZ:-UTC}
+    volumes:
+      - data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  frontend:
+    image: ghcr.io/igor-yanychev/devfuel-frontend:latest
+    build: ./frontend
+    environment:
+      API_URL: http://backend:8000
+      TZ: ${TZ:-UTC}
+    ports:
+      - "127.0.0.1:8501:8501"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+volumes:
+  data:
